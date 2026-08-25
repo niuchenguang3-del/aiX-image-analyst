@@ -8,7 +8,11 @@ import openai
 from openai import OpenAI
 from PIL import Image, UnidentifiedImageError
 
-st.set_page_config(page_title="AI 图片数据分析师", layout="wide")
+st.set_page_config(
+    page_title="AI 图片数据分析师",
+    layout="wide",
+    menu_items={"Get Help": None, "Report a Bug": None, "About": None},
+)
 
 DEFAULT_BASE_URL = "https://api.deepseek.com"
 DEFAULT_MODEL = "deepseek-v4-flash-vision-exp"
@@ -209,16 +213,32 @@ def render_sidebar():
             secret_key = (st.secrets.get("DEEPSEEK_API_KEY") or "").strip()
         except Exception:
             secret_key = ""
+        saved_key = st.session_state.get("api_key_input", "").strip()
         if secret_key and not secret_key.startswith(SECRETS_PLACEHOLDER_PREFIX):
             st.success(f"已从 secrets 读取 API Key\n\n模型：{get_model()}")
+        elif saved_key:
+            preview = f"{saved_key[:6]}****{saved_key[-4:]}" if len(saved_key) > 12 else "已保存"
+            st.success(f"API Key 已保存（{preview}）")
+            if st.button("清除 Key", use_container_width=True, key="clear_key"):
+                st.session_state.pop("api_key_input", None)
+                st.rerun()
         else:
-            st.session_state["api_key_input"] = st.text_input(
+            key_input = st.text_input(
                 "DeepSeek API Key",
                 type="password",
-                value=st.session_state.get("api_key_input", ""),
+                value="",
                 help="在 https://platform.deepseek.com/api_keys 创建。Key 仅保存在本会话内存中。",
             )
-            st.caption("或写入 .streamlit/secrets.toml；部署到 Streamlit Cloud 时在 Secrets 面板配置")
+            if st.button("保存 Key", type="primary", use_container_width=True, key="save_key"):
+                entered = key_input.strip()
+                if not entered:
+                    st.error("请先输入 API Key")
+                elif entered.startswith(SECRETS_PLACEHOLDER_PREFIX):
+                    st.error("请填入真实 Key（当前内容为占位符）")
+                else:
+                    st.session_state["api_key_input"] = entered
+                    st.rerun()
+            st.caption("保存后页面自动刷新；或写入 .streamlit/secrets.toml / Streamlit Cloud Secrets 面板")
         st.divider()
         st.markdown(
             "**支持的分析类型**\n\n"
