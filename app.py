@@ -238,7 +238,8 @@ def render_sidebar():
                 else:
                     st.session_state["api_key_input"] = entered
                     st.rerun()
-            st.caption("保存后页面自动刷新；或写入 .streamlit/secrets.toml / Streamlit Cloud Secrets 面板")
+            st.caption("保存后页面自动刷新；"
+                       "或写入 .streamlit/secrets.toml / Streamlit Cloud Secrets 面板")
         st.divider()
         st.markdown(
             "**支持的分析类型**\n\n"
