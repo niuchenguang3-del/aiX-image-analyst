@@ -5,8 +5,12 @@ import sys
 
 from openai import OpenAI
 
-DEFAULT_BASE_URL = "https://api.deepseek.com"
-DEFAULT_MODEL = "deepseek-v4-flash-vision-exp"
+PROVIDER_PRESETS = {
+    "zhipu": ("https://open.bigmodel.cn/api/paas/v4", "glm-4v-flash"),
+    "qwen": ("https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-vl-plus"),
+    "deepseek": ("https://api.deepseek.com", "deepseek-v4-flash-vision-exp"),
+    "doubao": ("https://ark.cn-beijing.volces.com/api/v3", "doubao-1-5-vision-pro-32k-250115"),
+}
 
 MIME_MAP = {
     "jpg": "image/jpeg",
@@ -29,23 +33,39 @@ def load_key():
             import tomllib
 
             with open(secrets_path, "rb") as f:
-                key = (tomllib.load(f).get("DEEPSEEK_API_KEY") or "").strip()
+                secrets = tomllib.load(f)
+            for name in ("DEEPSEEK_API_KEY", "FREE_GLM_API_KEY"):
+                key = (secrets.get(name) or "").strip()
+                if key and not key.startswith("sk-在这里"):
+                    return key
         except Exception:
             pass
-    return key
+    return ""
 
 
 def main():
-    parser = argparse.ArgumentParser(description="DeepSeek 视觉模型连通性测试")
+    parser = argparse.ArgumentParser(
+        description="多平台视觉模型连通性测试（智谱 / 千问 / DeepSeek / 豆包）"
+    )
     parser.add_argument("image", help="图片文件路径")
+    parser.add_argument(
+        "--provider",
+        choices=list(PROVIDER_PRESETS),
+        default="deepseek",
+        help="平台预设（默认 deepseek）",
+    )
     parser.add_argument("--key", default="", help="API Key（默认读环境变量或 secrets.toml）")
-    parser.add_argument("--model", default=DEFAULT_MODEL)
-    parser.add_argument("--base-url", default=DEFAULT_BASE_URL)
+    parser.add_argument("--model", default="", help="覆盖预设的模型名")
+    parser.add_argument("--base-url", default="", help="覆盖预设的接口地址")
     args = parser.parse_args()
 
+    preset_base, preset_model = PROVIDER_PRESETS[args.provider]
+    base_url = args.base_url or preset_base
+    model = args.model or preset_model
+
     key = args.key or load_key()
-    if not key or key.startswith("sk-在这里"):
-        print("未找到 API Key：请设置环境变量 DEEPSEEK_API_KEY，或编辑 .streamlit/secrets.toml")
+    if not key:
+        print("未找到 API Key：请用 --key 指定，或设置环境变量，或编辑 .streamlit/secrets.toml")
         sys.exit(1)
     if not os.path.exists(args.image):
         print(f"图片文件不存在：{args.image}")
@@ -56,11 +76,11 @@ def main():
     with open(args.image, "rb") as f:
         b64 = base64.b64encode(f.read()).decode("utf-8")
 
-    client = OpenAI(api_key=key, base_url=args.base_url, timeout=120)
-    print(f"发送图片（{mime}）到 {args.base_url}，模型：{args.model}")
+    client = OpenAI(api_key=key, base_url=base_url, timeout=120)
+    print(f"发送图片（{mime}）到 {base_url}，模型：{model}")
     try:
         response = client.chat.completions.create(
-            model=args.model,
+            model=model,
             messages=[
                 {"role": "system", "content": "你是一个图片分析助手，请用中文简要描述图片内容。"},
                 {
@@ -71,7 +91,6 @@ def main():
                     ],
                 },
             ],
-            extra_body={"thinking": {"type": "disabled"}},
             max_tokens=1024,
         )
     except Exception as exc:

@@ -1,3 +1,4 @@
 streamlit>=1.36
 openai>=1.40
 pillow>=10.3
+streamlit-local-storage>=1.0
